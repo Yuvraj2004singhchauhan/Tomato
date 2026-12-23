@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { api, fmtMoney, fmtTime, STATUS_LABEL } from './api.js'
+import { api, apiUrl, fmtMoney, fmtTime, STATUS_LABEL } from './api.js'
 import MapView from './MapView.jsx'
 
 const FLOW = ['PLACED', 'ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED']
@@ -39,7 +39,7 @@ export default function OrderDetail({ orderId, token, user, isDemo, onChanged })
     refresh().finally(() => !cancelled && setLoading(false))
 
     if (esRef.current) esRef.current.close()
-    const es = new EventSource(`/api/orders/${orderId}/track?token=${encodeURIComponent(token)}`)
+    const es = new EventSource(apiUrl(`/api/orders/${orderId}/track?token=${encodeURIComponent(token)}`))
     esRef.current = es
     es.onopen = () => !cancelled && setLive(true)
     es.onmessage = (event) => {

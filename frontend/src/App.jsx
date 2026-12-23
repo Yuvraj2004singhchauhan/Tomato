@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, fmtMoney, fmtTime, STATUS_LABEL } from './api.js'
+import { api, apiUrl, fmtMoney, fmtTime, STATUS_LABEL } from './api.js'
 import OrderDetail from './OrderDetail.jsx'
 
 const SESSION_KEY = 'tomato_session_v1'
@@ -478,7 +478,7 @@ function Landing({ onSession, onDemo }) {
           <span>Tomato <em>Live</em></span>
         </div>
         <div className="nav-links">
-          <a href="/docs/" target="_blank" rel="noreferrer">API docs</a>
+          <a href={apiUrl('/docs/')} target="_blank" rel="noreferrer">API docs</a>
         </div>
       </header>
 

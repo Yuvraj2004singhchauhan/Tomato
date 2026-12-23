@@ -1,4 +1,4 @@
-"""Entry point for Embarko/managed hosting.
+"""Entry point for Render and other hosted deployments.
 
 Locally on Windows, this starts Django's development server. In Linux
 containers it starts gunicorn with gthread workers (needed for SSE streams)

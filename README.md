@@ -2,7 +2,7 @@
 
 Order dispatch, live rider tracking, signed payments, and grounded support for Tomato.
 
-- **Backend:** Django 5 + Django REST Framework + PostgreSQL (SQLite fallback for managed hosting).
+- **Backend:** Django 5 + Django REST Framework + PostgreSQL (SQLite fallback when no database URL is set).
 - **Frontend:** React 18 + Vite single-page app served by Django at `/`.
 - **Docs:** OpenAPI schema and Swagger UI at `/docs/` (`/docs/schema/` for raw schema).
 
@@ -112,6 +112,7 @@ python manage.py create_admin --email admin@tomato.local --password admin12345
 | `WORKER_POLL_SECONDS` | `0.25` | Queue poll interval. |
 | `SLA_PICKUP_SECONDS` / `SLA_DELIVERY_SECONDS` | `900` / `2700` | Delay classification SLAs. |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | empty | Used by `create_admin`. |
+| `VITE_API_BASE_URL` | empty | Frontend build variable. Backend origin for the React app when it is hosted separately (for example the Render URL on Vercel). Empty means same origin. |
 
 ## API contract
 
@@ -275,22 +276,46 @@ The React app has role dashboards:
 - **Admin:** see ops delay classification summary.
 - **Demo mode:** one click creates actors and lets you switch between Customer, Restaurant, Rider 1, and Rider 2 in the top bar to walk through one order.
 
-## Deployment
+## Deployment on Render and Vercel
 
-The app is one deployable: root `main.py` runs migrations and starts gunicorn (`--workers 1 --threads 64 --timeout 0`) on Linux for SSE. On Windows it starts Django's dev server. Without `DATABASE_URL`, it uses SQLite under `DATA_DIR`. `backend/frontend_dist/` contains the prebuilt React app, so no Node build is needed on the host.
+The repo is ready for two hosts:
 
-Required production environment:
+- **Render** runs the Django API + dispatch worker + Postgres (`main.py`, `render.yaml`).
+- **Vercel** runs the React static site (`frontend/`, `frontend/vercel.json`).
 
+### 1. Backend on Render
+
+1. Push this repo to GitHub.
+2. In Render: **New → Blueprint**, pick the repo. Render reads `render.yaml` and creates the web service `tomato-live-api` and the Postgres database `tomato-live-db`.
+3. The blueprint sets `DATABASE_URL` from the database and generates `SECRET_KEY` and `JWT_SECRET`. It also sets `ENABLE_EVAL=true` and `PAYMENT_WEBHOOK_SECRET=whsec_aiopen_r2_test`.
+4. When the deploy finishes, note the URL, for example `https://tomato-live-api.onrender.com`. Check `https://tomato-live-api.onrender.com/api/health`.
+
+What `main.py` does on Linux: run migrations, then start gunicorn with `--workers 1 --threads 64 --timeout 0`. Threads let SSE streams stay open. One embedded worker thread runs the dispatch queue. If you prefer a manual service instead of the blueprint, use:
+
+- Build command: `pip install -r requirements.txt`
+- Start command: `python main.py`
+- Health check path: `/api/health`
+- Environment: `DATABASE_URL` (Render Postgres internal URL), `DEBUG=false`, `SECRET_KEY`, `ENABLE_EVAL=true`, `PAYMENT_WEBHOOK_SECRET=whsec_aiopen_r2_test`, `PYTHON_VERSION=3.12.6`
+
+Render free web services sleep after inactivity and restart on the next request. The first request can take a few seconds.
+
+### 2. Frontend on Vercel
+
+1. In Vercel: **Add New → Project**, pick the same repo.
+2. Set **Root Directory** to `frontend`. Vercel reads `frontend/vercel.json` (`npm run build`, output `dist`).
+3. Add an environment variable for Production and Preview: `VITE_API_BASE_URL=https://tomato-live-api.onrender.com` (your Render URL, no trailing slash).
+4. Deploy. The app uses this origin for all API calls, SSE tracking, and the API docs link. CORS is open on the backend, so the browser can call Render directly.
+
+When Vercel builds the app, Vite sets `base` to `/` and writes to `frontend/dist`. Other builds keep `/static/` and write to `backend/frontend_dist` for Django-served use.
+
+### Single-host option
+
+You can also skip Vercel and let Render serve everything. `backend/frontend_dist/` contains the prebuilt React app. Open the Render URL root: the React app loads at `/` and API docs at `/docs/`.
+
+### Verification on a deployed URL
+
+```bash
+.venv/Scripts/python scripts/e2e_smoke.py https://tomato-live-api.onrender.com
 ```
-ENABLE_EVAL=true
-PAYMENT_WEBHOOK_SECRET=whsec_aiopen_r2_test
-DEBUG=false
-SECRET_KEY=<random secret>
-```
 
-Live deployment: **https://tomato-live.embarko.app** (temporary until claimed; see the handoff message for the claim link).
-
-Hosted notes:
-- The Embarko instance uses the SQLite fallback under `DATA_DIR` because no managed Postgres URL is attached. SQLite runs with WAL, a 30s busy timeout, and `IMMEDIATE` transactions so concurrent accepts still serialize and return `409` instead of `500`. The local and Postgres setups use row-level locks (`SELECT ... FOR UPDATE`) as described above.
-- Verified on the live instance: full `scripts/e2e_smoke.py` passed, including the concurrent accept race, SSE ETA update after a rider ping, forged/replayed webhook checks, state machine, and support answers.
-- GitHub repository: not created by the agent because this environment has no `gh` CLI, GitHub token, or SSH key. The local repository is initialized and committed; push it to a new public GitHub repo when credentials are available.
+This checks health, idempotent orders, payment webhook signatures, the accept race, SSE ETA updates, state machine, and support answers.

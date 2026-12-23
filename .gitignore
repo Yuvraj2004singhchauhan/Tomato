@@ -10,6 +10,6 @@ __pycache__/
 !.env.example
 node_modules/
 backend/staticfiles/
-.embarko-base
+frontend/dist/
 *.log
 .DS_Store

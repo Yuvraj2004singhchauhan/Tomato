@@ -1,12 +1,15 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+// Vercel builds the frontend as a standalone static site (base `/`, output `dist`).
+// Other builds are served by Django from /static/ (output backend/frontend_dist).
+const isVercel = Boolean(process.env.VERCEL)
+
 export default defineConfig(({ command }) => ({
   plugins: [react()],
-  // Django serves the build from /static/ (WhiteNoise); dev server stays at /.
-  base: command === 'build' ? '/static/' : '/',
+  base: command === 'build' ? (isVercel ? '/' : '/static/') : '/',
   build: {
-    outDir: '../backend/frontend_dist',
+    outDir: isVercel ? 'dist' : '../backend/frontend_dist',
     emptyOutDir: true,
   },
   server: {

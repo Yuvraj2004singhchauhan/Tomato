@@ -1,3 +1,13 @@
+// Backend origin. Empty for local dev or when Django serves this build.
+// On Vercel set VITE_API_BASE_URL to the Render backend URL, for example
+// https://tomato-live-api.onrender.com
+export const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+
+export function apiUrl(path) {
+  if (!API_BASE || /^https?:\/\//i.test(path)) return path
+  return `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`
+}
+
 export async function api(path, { method = 'GET', token, body, headers = {} } = {}) {
   const opts = { method, headers: { ...headers } }
   if (token) opts.headers.Authorization = `Bearer ${token}`
@@ -7,7 +17,7 @@ export async function api(path, { method = 'GET', token, body, headers = {} } = 
   }
   let res
   try {
-    res = await fetch(path, opts)
+    res = await fetch(apiUrl(path), opts)
   } catch (e) {
     throw new Error('Network error. Check that the server is running.')
   }
