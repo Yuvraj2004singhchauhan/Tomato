@@ -1,0 +1,59 @@
+"""Entry point for Embarko/managed hosting.
+
+Locally on Windows, this starts Django's development server. In Linux
+containers it starts gunicorn with gthread workers (needed for SSE streams)
+and runs migrations first.
+"""
+
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+BACKEND = ROOT / "backend"
+if str(BACKEND) not in sys.path:
+    sys.path.insert(0, str(BACKEND))
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+
+
+def main():
+    port = os.environ.get("PORT", "8000")
+    os.chdir(BACKEND)
+    if os.name == "nt" or os.environ.get("USE_RUNSERVER", "").lower() in ("1", "true", "yes"):
+        from django.core.management import execute_from_command_line
+
+        execute_from_command_line(["manage.py", "runserver", f"0.0.0.0:{port}", "--noreload"])
+        return
+
+    import django
+
+    django.setup()
+    from django.core.management import call_command
+
+    call_command("migrate", interactive=False, verbosity=1)
+    from gunicorn.app.wsgiapp import run
+
+    sys.argv = [
+        "gunicorn",
+        "config.wsgi:application",
+        "--bind",
+        f"0.0.0.0:{port}",
+        "--workers",
+        "1",
+        "--threads",
+        os.environ.get("GUNICORN_THREADS", "64"),
+        "--timeout",
+        "0",
+        "--graceful-timeout",
+        "5",
+        "--access-logfile",
+        "-",
+        "--error-logfile",
+        "-",
+    ]
+    run()
+
+
+if __name__ == "__main__":
+    main()
