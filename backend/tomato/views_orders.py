@@ -168,7 +168,8 @@ def _sse_stream(order_id):
             if order.status in (Order.Status.DELIVERED, Order.Status.CANCELLED):
                 yield "event: done\ndata: {\"done\":true}\n\n"
                 break
-            time.sleep(0.5)
+            # 1s is fast enough for map updates and halves DB queries and worker load.
+            time.sleep(1.0)
     except GeneratorExit:
         return
     except Exception:
