@@ -26,12 +26,15 @@ def main():
         execute_from_command_line(["manage.py", "runserver", f"0.0.0.0:{port}", "--noreload"])
         return
 
-    import django
+    # Run migrations in a child process so this process stays clean. Otherwise
+    # Django setup here starts an extra worker thread and DB connection in the
+    # gunicorn master, which then forks its web worker (two workers, two sets
+    # of DB connections).
+    if os.environ.get("RUN_MIGRATIONS", "true").lower() in ("1", "true", "yes"):
+        import subprocess
 
-    django.setup()
-    from django.core.management import call_command
+        subprocess.run([sys.executable, "manage.py", "migrate", "--noinput"], check=True)
 
-    call_command("migrate", interactive=False, verbosity=1)
     from gunicorn.app.wsgiapp import run
 
     sys.argv = [
@@ -42,7 +45,7 @@ def main():
         "--workers",
         "1",
         "--threads",
-        os.environ.get("GUNICORN_THREADS", "64"),
+        os.environ.get("GUNICORN_THREADS", "16"),
         "--timeout",
         "0",
         "--graceful-timeout",

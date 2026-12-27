@@ -78,7 +78,16 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 if DATABASE_URL:
-    DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=60, conn_health_checks=True)}
+    db_config = dj_database_url.parse(DATABASE_URL, conn_max_age=60, conn_health_checks=True)
+    # Timeout a dead DB host instead of waiting on the OS connect timeout (~30s+).
+    db_options = dict(db_config.get("OPTIONS") or {})
+    db_options.setdefault("connect_timeout", 5)
+    db_config["OPTIONS"] = db_options
+    # Neon's pooled endpoint (host contains "-pooler") uses PgBouncer in transaction
+    # mode, which needs server-side cursors turned off.
+    if "-pooler" in DATABASE_URL or "pgbouncer" in DATABASE_URL:
+        db_config["DISABLE_SERVER_SIDE_CURSORS"] = True
+    DATABASES = {"default": db_config}
 else:
     sqlite_path = Path(os.environ.get("SQLITE_PATH", str(DATA_DIR / "tomato_live.sqlite3")))
     DATABASES = {
@@ -161,7 +170,7 @@ PAYMENT_WEBHOOK_TOLERANCE_SECONDS = int(os.environ.get("PAYMENT_WEBHOOK_TOLERANC
 
 ENABLE_EVAL = os.environ.get("ENABLE_EVAL", "true").lower() in ("1", "true", "yes")
 RUN_EMBEDDED_WORKER = os.environ.get("RUN_EMBEDDED_WORKER", "true").lower() in ("1", "true", "yes")
-WORKER_POLL_SECONDS = float(os.environ.get("WORKER_POLL_SECONDS", "0.25"))
+WORKER_POLL_SECONDS = float(os.environ.get("WORKER_POLL_SECONDS", "1.0"))
 DISABLE_WORKER = os.environ.get("DISABLE_WORKER", "").lower() in ("1", "true", "yes")
 
 SLA_PICKUP_SECONDS = int(os.environ.get("SLA_PICKUP_SECONDS", str(15 * 60)))

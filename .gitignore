@@ -13,3 +13,5 @@ backend/staticfiles/
 frontend/dist/
 *.log
 .DS_Store
+explain.md
+.freebuff
