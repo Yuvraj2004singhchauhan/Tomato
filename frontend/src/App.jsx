@@ -175,6 +175,7 @@ function RiderPanel({ token, onAccepted }) {
   const [busyOffer, setBusyOffer] = useState('')
   const locRef = useRef({ lat: 12.9716, lng: 77.5946 })
   const riderRef = useRef(null)
+  const pingedRef = useRef(null)
 
   const refresh = useCallback(async () => {
     try {
@@ -207,6 +208,19 @@ function RiderPanel({ token, onAccepted }) {
     const t = setInterval(refresh, 2000)
     return () => clearInterval(t)
   }, [refresh])
+
+  // Opening the rider console puts the rider online with a first location ping.
+  // Later polls keep the rider online; auto-drive moves the position.
+  useEffect(() => {
+    if (!rider?.id || pingedRef.current === rider.id) return
+    pingedRef.current = rider.id
+    const p = locRef.current
+    api(`/api/riders/${rider.id}/location`, {
+      method: 'POST',
+      token,
+      body: { lat: Number(p.lat), lng: Number(p.lng) },
+    }).catch(() => {})
+  }, [rider?.id, token])
 
   // Auto-drive moves the rider toward the current order destination, for live SSE demos.
   useEffect(() => {

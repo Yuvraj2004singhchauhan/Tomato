@@ -71,6 +71,15 @@ class RiderOffersView(APIView):
     def get(self, request, rider_id):
         rider, user = _own_rider(request, rider_id)
         now = timezone.now()
+        # Polling this endpoint means the rider app is open. Treat it as a
+        # heartbeat so a rider with a known location stays online while it
+        # polls for offers, even when location pings are paused.
+        if rider.lat is not None and rider.lng is not None:
+            last = rider.last_seen
+            if last is None or (now - last).total_seconds() > 15 or not rider.is_online:
+                Rider.objects.filter(pk=rider.id).update(last_seen=now, is_online=True)
+                rider.last_seen = now
+                rider.is_online = True
         offers = (
             Offer.objects.filter(
                 rider_id=rider.id,

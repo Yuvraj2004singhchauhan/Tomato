@@ -105,6 +105,7 @@ python manage.py create_admin --email admin@tomato.local --password admin12345
 | `PAYMENT_WEBHOOK_SECRET` | `whsec_aiopen_r2_test` | HMAC secret for `X-Signature`. |
 | `PAYMENT_WEBHOOK_TOLERANCE_SECONDS` | `300` | Max clock skew for webhook timestamp. |
 | `OFFER_TIMEOUT_SECONDS` | `30` | Offer accept window. |
+| `OFFER_RETRY_COOLDOWN_SECONDS` | `30` | Wait before an order can be offered again to a rider whose offer expired. |
 | `RIDER_OFFLINE_SECONDS` | `60` | Silence before a rider is offline. |
 | `DISPATCH_RADIUS_METERS` | `10000` | Max rider-to-restaurant radius. |
 | `DISPATCH_RETRY_SECONDS` | `1.5` | Retry delay when no rider is available. |

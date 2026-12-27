@@ -77,7 +77,22 @@ def dispatch_order(order_id):
             pending.responded_at = now
             pending.save(update_fields=["status", "responded_at"])
 
-        offered_rider_ids = set(Offer.objects.filter(order_id=order.id).values_list("rider_id", flat=True))
+        # Skip riders with a pending offer or one that just expired/failed, but
+        # let the order cycle back to them after a cooldown. Without the
+        # cooldown, an order with more riders than available offers would be
+        # stuck forever once every rider let one offer expire.
+        cooldown_cutoff = now - timedelta(seconds=settings.OFFER_RETRY_COOLDOWN_SECONDS)
+        offered_rider_ids = set(
+            Offer.objects.filter(order_id=order.id)
+            .filter(
+                Q(status=Offer.Status.PENDING)
+                | Q(
+                    status__in=[Offer.Status.EXPIRED, Offer.Status.SUPERSEDED],
+                    responded_at__gte=cooldown_cutoff,
+                )
+            )
+            .values_list("rider_id", flat=True)
+        )
 
         rest_lat, rest_lng = order.restaurant.lat, order.restaurant.lng
         radius = settings.DISPATCH_RADIUS_METERS
