@@ -13,10 +13,21 @@ def can_view_order(user, order):
         return True
     if user.role == "restaurant" and order.restaurant.owner_id == user.id:
         return True
-    if user.role == "rider" and order.rider_id is not None:
+    if user.role == "rider":
         rider = getattr(user, "rider", None)
-        if rider and rider.id == order.rider_id:
+        if rider is None:
+            return False
+        if order.rider_id is not None and rider.id == order.rider_id:
             return True
+        # A rider with a live offer for this order can view it too.
+        from .models import Offer
+
+        return Offer.objects.filter(
+            order=order,
+            rider=rider,
+            status=Offer.Status.PENDING,
+            expires_at__gt=timezone.now(),
+        ).exists()
     return False
 
 

@@ -178,12 +178,22 @@ function RiderPanel({ token, onAccepted }) {
 
   const refresh = useCallback(async () => {
     try {
-      const me = await api('/api/riders/me', { token })
-      const r = me.rider
-      setRider(r)
-      riderRef.current = r
-      if (r.lat != null && r.lng != null) locRef.current = { lat: r.lat, lng: r.lng }
+      let r = riderRef.current
+      if (!r) {
+        // Load the rider profile once; later polls use the offers response.
+        const me = await api('/api/riders/me', { token })
+        r = me.rider
+        riderRef.current = r
+        setRider(r)
+        if (r.lat != null && r.lng != null) locRef.current = { lat: r.lat, lng: r.lng }
+      }
+      if (!r?.id) return null
       const o = await api(`/api/riders/${r.id}/offers`, { token })
+      if (o.rider) {
+        r = o.rider
+        riderRef.current = r
+        setRider(r)
+      }
       setOffers(o.offers || [])
       return r
     } catch (e) {
@@ -194,7 +204,7 @@ function RiderPanel({ token, onAccepted }) {
 
   useEffect(() => {
     refresh()
-    const t = setInterval(refresh, 1600)
+    const t = setInterval(refresh, 2000)
     return () => clearInterval(t)
   }, [refresh])
 
@@ -238,7 +248,7 @@ function RiderPanel({ token, onAccepted }) {
       } catch (e) {
         // ignore transient errors in demo loop
       }
-    }, 1500)
+    }, 2000)
     return () => clearInterval(t)
   }, [autoDrive, refresh, token])
 

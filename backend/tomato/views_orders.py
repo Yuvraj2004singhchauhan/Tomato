@@ -2,6 +2,7 @@ import json
 import time
 
 from django.db import close_old_connections
+from django.db.models import Q
 from django.http import StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status
@@ -12,7 +13,7 @@ from rest_framework.views import APIView
 
 from .auth import require_role
 from .errors import ApiError
-from .models import Order, Restaurant
+from .models import Offer, Order, Restaurant
 from .ratelimit import check_rate_limit
 from .serializers import order_to_dict, restaurant_public
 from .services import create_order, transition_order
@@ -88,7 +89,18 @@ class OrdersView(APIView):
         elif user.role == "restaurant":
             qs = qs.filter(restaurant__owner=user)
         elif user.role == "rider":
-            qs = qs.filter(rider__user=user)
+            # Assigned orders plus orders with a live offer for this rider, so
+            # the rider sees the order while it is offered.
+            rider = getattr(user, "rider", None)
+            if rider is None:
+                qs = qs.none()
+            else:
+                offered_ids = Offer.objects.filter(
+                    rider_id=rider.id,
+                    status=Offer.Status.PENDING,
+                    expires_at__gt=timezone.now(),
+                ).values("order_id")
+                qs = qs.filter(Q(rider_id=rider.id) | Q(id__in=offered_ids))
         elif user.role != "admin":
             qs = qs.none()
         return Response({"orders": [order_to_dict(o) for o in qs[:100]]})

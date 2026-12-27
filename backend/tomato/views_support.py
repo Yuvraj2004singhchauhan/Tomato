@@ -79,4 +79,21 @@ class HealthView(APIView):
     permission_classes = []
 
     def get(self, request):
-        return Response({"status": "ok", "service": "tomato-live"})
+        payload = {"status": "ok", "service": "tomato-live"}
+        # GET /api/health?db=1 also measures one trivial DB round trip. If db_ms is
+        # large (for example 100 ms or more), the app and database are far apart
+        # (different regions) and each query pays that network delay.
+        if request.query_params.get("db") in ("1", "true", "yes"):
+            import time
+
+            from django.db import connection
+
+            started = time.monotonic()
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT 1")
+                    cursor.fetchone()
+                payload["db_ms"] = round((time.monotonic() - started) * 1000, 1)
+            except Exception as exc:
+                payload["db_error"] = str(exc)
+        return Response(payload)

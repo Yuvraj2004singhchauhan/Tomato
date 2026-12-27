@@ -18,7 +18,7 @@ def _own_rider(request, rider_id):
     rider = Rider.objects.filter(pk=rider_id).first()
     if not rider:
         raise ApiError("Rider not found.", code="not_found", http_status=404)
-    if user.role != "admin" and getattr(getattr(user, "rider", None), "id", None) != rider.id:
+    if user.role != "admin" and rider.user_id != user.id:
         raise PermissionDenied("Riders can only act on their own account.")
     return rider, user
 
@@ -53,15 +53,15 @@ class RiderLocationView(APIView):
             )
         now = timezone.now()
         # Single indexed UPDATE is the hot path for pings every 5 seconds.
+        # No refresh_from_db: we already know the values we just wrote.
         Rider.objects.filter(pk=rider.id).update(lat=lat, lng=lng, last_seen=now, is_online=True)
-        rider.refresh_from_db()
         return Response(
             {
                 "ok": True,
                 "rider_id": str(rider.id),
-                "lat": rider.lat,
-                "lng": rider.lng,
-                "last_seen": rider.last_seen.isoformat() if rider.last_seen else None,
+                "lat": lat,
+                "lng": lng,
+                "last_seen": now.isoformat(),
                 "online": True,
             }
         )
@@ -79,7 +79,7 @@ class RiderOffersView(APIView):
                 order__status=Order.Status.READY,
                 order__rider__isnull=True,
             )
-            .select_related("order", "order__restaurant")
+            .select_related("order", "order__restaurant", "order__customer")
             .order_by("created_at")
         )
         out = []
@@ -100,7 +100,9 @@ class RiderOffersView(APIView):
                 }
             )
             out.append(item)
-        return Response({"offers": out})
+        # Include rider state and server time so the rider page needs only this
+        # one request per poll (no separate /api/riders/me call).
+        return Response({"offers": out, "rider": rider_public(rider, now), "server_time": now.isoformat()})
 
 
 class OfferAcceptView(APIView):

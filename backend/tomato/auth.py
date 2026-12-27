@@ -1,4 +1,6 @@
 import datetime as dt
+import threading
+import time
 import uuid
 
 import jwt
@@ -33,6 +35,29 @@ def decode_token(token):
     return jwt.decode(token, settings.JWT_SECRET, algorithms=["HS256"], options={"verify_aud": False})
 
 
+# Small in-process cache so a polling client does not run a User query on every
+# request. Keyed by token id (jti), so a new login never reuses an old entry.
+_user_cache = {}
+_user_cache_lock = threading.Lock()
+USER_CACHE_SECONDS = 20.0
+
+
+def _load_user(user_id, cache_key):
+    now = time.monotonic()
+    with _user_cache_lock:
+        hit = _user_cache.get(cache_key)
+        if hit and hit[0] > now:
+            return hit[1]
+    # select_related loads rider/customer in the same query, so views that use
+    # request.user.rider or request.user.customer do not run extra queries.
+    user = get_user_model().objects.select_related("rider", "customer").get(pk=user_id)
+    with _user_cache_lock:
+        if len(_user_cache) > 1000:
+            _user_cache.clear()
+        _user_cache[cache_key] = (now + USER_CACHE_SECONDS, user)
+    return user
+
+
 def get_bearer_token(request):
     header = request.META.get("HTTP_AUTHORIZATION", "")
     if header.lower().startswith("bearer "):
@@ -53,8 +78,9 @@ class JWTAuthentication(authentication.BaseAuthentication):
         except jwt.InvalidTokenError:
             raise exceptions.AuthenticationFailed("Invalid token.")
         user_id = payload.get("sub")
+        cache_key = payload.get("jti") or token
         try:
-            user = get_user_model().objects.get(pk=user_id)
+            user = _load_user(user_id, cache_key)
         except Exception:
             raise exceptions.AuthenticationFailed("User for token does not exist.")
         if not user.is_active:
